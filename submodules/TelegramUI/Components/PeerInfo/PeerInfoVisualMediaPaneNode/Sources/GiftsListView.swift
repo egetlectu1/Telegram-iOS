@@ -135,6 +135,8 @@ final class GiftsListView: UIView {
     let maxPinnedCount: Int
     
     var contextAction: ((ProfileGiftsContext.State.StarGift, UIView, ContextGesture) -> Void)?
+    /// Set on the Gifts tab of a profile whose gifts the user manages: a double tap on the eye in a gift's corner.
+    var toggleVisibility: ((ProfileGiftsContext.State.StarGift) -> Void)?
     var addToCollection: (() -> Void)?
     
     init(context: AccountContext, peerId: EnginePeer.Id, profileGifts: ProfileGiftsContext, giftsCollections: ProfileGiftsCollectionsContext?, canSelect: Bool, ignoreCollection: Int32? = nil, remainingSelectionCount: Int32 = 0) {
@@ -792,6 +794,12 @@ final class GiftsListView: UIView {
                                     return
                                 }
                                 self.contextAction?(product, view, gesture)
+                            },
+                            toggleVisibility: self.isReordering || self.canSelect || self.toggleVisibility == nil || product.reference == nil ? nil : { [weak self] in
+                                guard let self else {
+                                    return
+                                }
+                                self.toggleVisibility?(product)
                             }
                         )
                     ),
