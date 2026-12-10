@@ -31,6 +31,9 @@ import TelegramStringFormatting
 import InvisibleInkDustNode
 import StaticGlassBackground
 import ChatMessageLocalTranscription
+import PresentationDataUtils
+import TextNodeWithEntities
+import AnimatedTextComponent
 
 public struct ChatMessageInstantVideoItemLayoutResult {
     public let contentSize: CGSize
@@ -94,6 +97,8 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     public var audioTranscriptionButton: ComponentHostView<Empty>?
     
     private var dustNode: MediaDustNode?
+    private var unlockButtonNode: HighlightTrackingButtonNode?
+    private var unlockTextNode: ImmediateTextNodeWithEntities?
     private var statusNode: SemanticStatusNode?
     private var disappearingStatusNode: SemanticStatusNode?
     private var streamingStatusNode: SemanticStatusNode?
@@ -319,7 +324,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             
             let theme = item.presentationData.theme
             var isSecretMedia = item.message.containsSecretMedia
-            if isViewOnceMessage {
+            if isViewOnceMessage || item.message.isLockedPaidInstantVideo {
                 isSecretMedia = true
             }
             if isSecretMedia {
@@ -810,7 +815,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                                         }
                                     }
                                 }
-                            }), content: NativeVideoContent(id: .message(item.message.stableId, telegramFile.fileId), userLocation: .peer(item.message.id.peerId), fileReference: .message(message: MessageReference(item.message), media: telegramFile), streamVideo: streamVideo ? .conservative : .none, enableSound: false, fetchAutomatically: false, isAudioVideoMessage: true, captureProtected: item.associatedData.isCopyProtectionEnabled || item.message.isCopyProtected(), storeAfterDownload: nil), priority: item.associatedData.isStandalone ? .overlay : .embedded, autoplay: item.context.sharedContext.energyUsageSettings.autoplayVideo && !isViewOnceMessage)
+                            }), content: NativeVideoContent(id: .message(item.message.stableId, telegramFile.fileId), userLocation: .peer(item.message.id.peerId), fileReference: .message(message: MessageReference(item.message), media: telegramFile), streamVideo: streamVideo ? .conservative : .none, enableSound: false, fetchAutomatically: false, isAudioVideoMessage: true, captureProtected: item.associatedData.isCopyProtectionEnabled || item.message.isCopyProtected(), storeAfterDownload: nil), priority: item.associatedData.isStandalone ? .overlay : .embedded, autoplay: item.context.sharedContext.energyUsageSettings.autoplayVideo && !isViewOnceMessage && !item.message.isLockedPaidInstantVideo)
                             if let previousVideoNode = previousVideoNode {
                                 videoNode.bounds = previousVideoNode.bounds
                                 videoNode.position = previousVideoNode.position
@@ -1483,7 +1488,8 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             })
         }
         
-        if case .playbackStatus = status.mediaStatus, !isViewOnceMessage || item.associatedData.isStandalone {
+        let isLockedPaidVideo = item.message.isLockedPaidInstantVideo
+        if case .playbackStatus = status.mediaStatus, !isViewOnceMessage || item.associatedData.isStandalone, !isLockedPaidVideo {
             let playbackStatusNode: InstantVideoRadialStatusNode
             if let current = self.playbackStatusNode {
                 playbackStatusNode = current
@@ -1543,11 +1549,11 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             }
             
             self.durationNode?.status = .single(nil)
-            self.videoNode?.isHidden = isSecretMedia || isViewOnceMessage
-            self.secretVideoPlaceholderBackground.isHidden = !isSecretMedia && !isViewOnceMessage
-            self.secretVideoPlaceholder.isHidden = !isSecretMedia && !isViewOnceMessage && !item.presentationData.isPreview
+            self.videoNode?.isHidden = isSecretMedia || isViewOnceMessage || isLockedPaidVideo
+            self.secretVideoPlaceholderBackground.isHidden = !isSecretMedia && !isViewOnceMessage && !isLockedPaidVideo
+            self.secretVideoPlaceholder.isHidden = !isSecretMedia && !isViewOnceMessage && !isLockedPaidVideo && !item.presentationData.isPreview
             
-            if isViewOnceMessage {
+            if isViewOnceMessage || isLockedPaidVideo {
                 let dustNode: MediaDustNode
                 if let current = self.dustNode {
                     dustNode = current
@@ -1560,8 +1566,110 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                 dustNode.cornerRadius = videoFrame.width / 2.0
                 dustNode.frame = videoFrame
                 dustNode.update(size: videoFrame.size, color: .white, transition: .immediate)
+                if isLockedPaidVideo {
+                    dustNode.revealOnTap = false
+                    dustNode.tapped = { [weak self] in
+                        self?.openPaidInstantVideoUnlock()
+                    }
+                }
+            } else if let dustNode = self.dustNode {
+                self.dustNode = nil
+                dustNode.removeFromSupernode()
             }
         }
+        
+        self.updateUnlockButton(item: item, videoFrame: videoFrame, isLocked: isLockedPaidVideo)
+    }
+    
+    /// The "Unlock for ⭐ N" button over a paid round video the user has not paid for.
+    private func updateUnlockButton(item: ChatMessageBubbleContentItem, videoFrame: CGRect, isLocked: Bool) {
+        guard isLocked, let attribute = item.message.attributes.first(where: { $0 is PaidInstantVideoMessageAttribute }) as? PaidInstantVideoMessageAttribute else {
+            if let unlockButtonNode = self.unlockButtonNode {
+                self.unlockButtonNode = nil
+                self.unlockTextNode = nil
+                unlockButtonNode.removeFromSupernode()
+            }
+            return
+        }
+        let buttonNode: HighlightTrackingButtonNode
+        let textNode: ImmediateTextNodeWithEntities
+        if let currentButton = self.unlockButtonNode, let currentText = self.unlockTextNode {
+            buttonNode = currentButton
+            textNode = currentText
+        } else {
+            buttonNode = HighlightTrackingButtonNode()
+            buttonNode.backgroundColor = UIColor(rgb: 0x000000, alpha: 0.3)
+            buttonNode.clipsToBounds = true
+            buttonNode.cornerRadius = 16.0
+            buttonNode.highligthedChanged = { [weak buttonNode] highlighted in
+                buttonNode?.alpha = highlighted ? 0.7 : 1.0
+            }
+            buttonNode.addTarget(self, action: #selector(self.unlockButtonPressed), forControlEvents: .touchUpInside)
+            textNode = ImmediateTextNodeWithEntities()
+            textNode.isUserInteractionEnabled = false
+            buttonNode.addSubnode(textNode)
+            self.insertSubnode(buttonNode, belowSubnode: self.dateAndStatusNode)
+            self.unlockButtonNode = buttonNode
+            self.unlockTextNode = textNode
+        }
+        
+        textNode.arguments = TextNodeWithEntities.Arguments(context: item.context, cache: item.context.animationCache, renderer: item.context.animationRenderer, placeholderColor: .clear, attemptSynchronous: true)
+        let amountString = presentationStringsFormattedNumber(Int32(clamping: attribute.amount), item.presentationData.dateTimeFormat.groupingSeparator)
+        let string = NSMutableAttributedString(string: item.presentationData.strings.Chat_PaidMedia_UnlockMedia("⭐️ \(amountString)").string, font: Font.semibold(15.0), textColor: .white)
+        if let range = string.string.range(of: "⭐️") {
+            string.addAttribute(ChatTextInputAttributes.customEmoji, value: ChatTextInputTextCustomEmojiAttribute(interactivelySelectedFromPackId: nil, fileId: 0, file: nil, custom: .stars(tinted: false)), range: NSRange(range, in: string.string))
+            string.addAttribute(.baselineOffset, value: 0.5, range: NSRange(range, in: string.string))
+        }
+        textNode.attributedText = string
+        let textSize = textNode.updateLayout(videoFrame.size)
+        let buttonSize = CGSize(width: textSize.width + 20.0, height: 32.0)
+        buttonNode.frame = CGRect(origin: CGPoint(x: floorToScreenPixels(videoFrame.midX - buttonSize.width / 2.0), y: floorToScreenPixels(videoFrame.midY - buttonSize.height / 2.0)), size: buttonSize)
+        textNode.frame = CGRect(origin: CGPoint(x: 10.0, y: floorToScreenPixels((buttonSize.height - textSize.height) / 2.0)), size: textSize)
+    }
+    
+    @objc private func unlockButtonPressed() {
+        self.openPaidInstantVideoUnlock()
+    }
+    
+    /// Asks to pay for a locked paid round video, then unlocks and plays it.
+    private func openPaidInstantVideoUnlock() {
+        guard let item = self.item, let attribute = item.message.attributes.first(where: { $0 is PaidInstantVideoMessageAttribute }) as? PaidInstantVideoMessageAttribute else {
+            return
+        }
+        let context = item.context
+        let controllerInteraction = item.controllerInteraction
+        let messageId = item.message.id
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
+        let starsString = strings.Stars_Transfer_Purchased_Stars(Int32(clamping: attribute.amount))
+        let peerTitle = item.message.peers[item.message.id.peerId].flatMap { EnginePeer($0).compactDisplayTitle } ?? ""
+        let amountString = presentationStringsFormattedNumber(Int32(clamping: attribute.amount), presentationData.dateTimeFormat.groupingSeparator)
+        
+        let alert = textAlertController(context: context, title: strings.Chat_PaidInstantVideo_UnlockTitle, text: strings.Chat_PaidInstantVideo_UnlockText(peerTitle, starsString).string, actions: [
+            TextAlertAction(type: .defaultAction, title: strings.Chat_PaidMedia_UnlockMedia("⭐️ \(amountString)").string, action: { [weak self] in
+                if let dustNode = self?.dustNode {
+                    dustNode.tapped = {}
+                    dustNode.alpha = 0.0
+                    dustNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.4)
+                }
+                self?.unlockButtonNode?.isHidden = true
+                let _ = (context.engine.messages.unlockPaidInstantVideo(messageId: messageId)
+                |> delay(0.5, queue: Queue.mainQueue())
+                |> deliverOnMainQueue).startStandalone(completed: {
+                    let textItems: [AnimatedTextComponent.Item] = [
+                        AnimatedTextComponent.Item(id: 0, content: .text(strings.Stars_Transfer_UnlockedText(starsString).string.replacingOccurrences(of: "**", with: "")))
+                    ]
+                    controllerInteraction.presentController(UndoOverlayController(presentationData: presentationData, content: .starsSent(context: context, title: strings.Chat_PaidInstantVideo_Unlocked, text: textItems, hasUndo: false), elevatedLayout: false, position: .top, action: { _ in
+                        return false
+                    }), nil)
+                    Queue.mainQueue().after(0.4) {
+                        self?.activateVideoPlayback()
+                    }
+                })
+            }),
+            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {})
+        ], actionLayout: .vertical, parseMarkdown: true)
+        controllerInteraction.presentController(alert, nil)
     }
     
     @objc private func tapLongTapOrDoubleTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
@@ -1645,6 +1753,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                                 return
                             }
                             
+                            if let item = self.item, item.message.isLockedPaidInstantVideo, let videoFrame = self.videoFrame, videoFrame.contains(location) {
+                                self.openPaidInstantVideoUnlock()
+                                return
+                            }
                             if let _ = self.item, let videoNode = self.videoNode, videoNode.frame.contains(location) {
                                 self.activateVideoPlayback()
                                 return

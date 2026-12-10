@@ -130,6 +130,7 @@ enum CameraScreenTransition {
 }
 
 private let viewOnceButtonTag = GenericComponentViewTag()
+private let paidPriceButtonTag = GenericComponentViewTag()
 
 private final class VideoMessageCameraScreenComponent: CombinedComponent {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -331,6 +332,20 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 return
             }
             controller.updateCameraState({ $0.updatedIsViewOnceEnabled(!$0.isViewOnceEnabled) }, transition: .easeInOut(duration: 0.2))
+        }
+        
+        func openPaidPrice() {
+            guard let controller = self.getController() else {
+                return
+            }
+            let screen = self.context.sharedContext.makeStarsAmountScreen(context: self.context, initialValue: controller.paidStarsAmount, completion: { [weak self, weak controller] amount in
+                guard let self, let controller else {
+                    return
+                }
+                controller.paidStarsAmount = amount > 0 ? amount : nil
+                self.updated(transition: .easeInOut(duration: 0.2))
+            })
+            self.present(screen)
         }
         
         private var lastFlipTimestamp: Double?
@@ -638,6 +653,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         let flashButton = Child(CameraButton.self)
         
         let viewOnceButton = Child(PlainButtonComponent.self)
+        let paidPriceButton = Child(PlainButtonComponent.self)
         let recordMoreButton = Child(PlainButtonComponent.self)
         
         let muteIcon = Child(ZStack<Empty>.self)
@@ -687,6 +703,14 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             } else if showViewOnce {
                 state.didDisplayViewOnce = true
             }
+            
+            var paidStarsAmount: Int64?
+            var showPaidPrice = false
+            if component.isPreviewing, let controller = component.getController(), controller.paidPriceAvailable {
+                showPaidPrice = true
+                paidStarsAmount = controller.paidStarsAmount
+            }
+            let paidPriceOffset: CGFloat = showViewOnce ? viewOnceOffset + 48.0 : viewOnceOffset
             
             if !component.isPreviewing {
                 if case .on = component.cameraState.flashMode, case .front = component.cameraState.position {
@@ -861,6 +885,10 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             if showViewOnce {
                 trailingColumnRows = (availableSize.height - 8.0 - viewOnceOffset - trailingButtonSize, availableSize.height - 8.0 - viewOnceOffset)
             }
+            if showPaidPrice {
+                let paidPriceRows: (minY: CGFloat, maxY: CGFloat) = (availableSize.height - 8.0 - paidPriceOffset - trailingButtonSize, availableSize.height - 8.0 - paidPriceOffset)
+                trailingColumnRows = trailingColumnRows.map { (min($0.minY, paidPriceRows.minY), max($0.maxY, paidPriceRows.maxY)) } ?? paidPriceRows
+            }
             if showRecordMore {
                 let recordMoreRows: (minY: CGFloat, maxY: CGFloat) = (availableSize.height - 22.0 - trailingButtonSize, availableSize.height - 22.0)
                 trailingColumnRows = trailingColumnRows.map { (min($0.minY, recordMoreRows.minY), max($0.maxY, recordMoreRows.maxY)) } ?? recordMoreRows
@@ -908,6 +936,50 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 )
                 context.add(viewOnceButton
                     .position(CGPoint(x: availableSize.width - trailingColumnInset - viewOnceButton.size.width / 2.0 - sideInset, y: availableSize.height - viewOnceButton.size.height / 2.0 - 8.0 - viewOnceOffset))
+                    .appear(.default(scale: true, alpha: true))
+                    .disappear(.default(scale: true, alpha: true))
+                )
+            }
+            
+            if showPaidPrice {
+                let paidPriceButton = paidPriceButton.update(
+                    component: PlainButtonComponent(
+                        content: AnyComponent(
+                            ZStack([
+                                AnyComponentWithIdentity(
+                                    id: "background",
+                                    component: AnyComponent(
+                                        GlassBackgroundComponent(
+                                            size: CGSize(width: 40.0, height: 40.0),
+                                            cornerRadius: 40.0 * 0.5,
+                                            isDark: environment.theme.overallDarkAppearance,
+                                            tintColor: .init(kind: .panel)
+                                        )
+                                    )
+                                ),
+                                AnyComponentWithIdentity(
+                                    id: "icon",
+                                    component: AnyComponent(
+                                        BundleIconComponent(
+                                            name: "Chat/Context Menu/Stars",
+                                            tintColor: paidStarsAmount != nil ? UIColor(rgb: 0xffac04) : environment.theme.chat.inputPanel.panelControlColor
+                                        )
+                                    )
+                                )
+                            ])
+                        ),
+                        effectAlignment: .center,
+                        action: { [weak state] in
+                            state?.openPaidPrice()
+                        },
+                        animateAlpha: false,
+                        tag: paidPriceButtonTag
+                    ),
+                    availableSize: availableSize,
+                    transition: context.transition
+                )
+                context.add(paidPriceButton
+                    .position(CGPoint(x: availableSize.width - trailingColumnInset - paidPriceButton.size.width / 2.0 - sideInset, y: availableSize.height - paidPriceButton.size.height / 2.0 - 8.0 - paidPriceOffset))
                     .appear(.default(scale: true, alpha: true))
                     .disappear(.default(scale: true, alpha: true))
                 )
@@ -1886,6 +1958,9 @@ public class VideoMessageCameraScreen: ViewController {
     private let inputPanelFrame: (CGRect, Bool)
     fileprivate var allowLiveUpload: Bool
     fileprivate var viewOnceAvailable: Bool
+    fileprivate let paidPriceAvailable: Bool
+    /// The price in Stars set for this round video; viewers pay it to watch.
+    fileprivate var paidStarsAmount: Int64?
     
     fileprivate let completion: (EnqueueMessage?, Bool?, Int32?, Int32?) -> Void
     
@@ -2039,6 +2114,7 @@ public class VideoMessageCameraScreen: ViewController {
         updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?,
         allowLiveUpload: Bool,
         viewOnceAvailable: Bool,
+        paidPriceAvailable: Bool = false,
         inputPanelFrame: (CGRect, Bool),
         chatNode: ASDisplayNode?,
         completion: @escaping (EnqueueMessage?, Bool?, Int32?, Int32?) -> Void
@@ -2047,6 +2123,7 @@ public class VideoMessageCameraScreen: ViewController {
         self.updatedPresentationData = updatedPresentationData
         self.allowLiveUpload = allowLiveUpload
         self.viewOnceAvailable = viewOnceAvailable
+        self.paidPriceAvailable = paidPriceAvailable
         self.inputPanelFrame = inputPanelFrame
         self.chatNode = chatNode
         self.completion = completion
@@ -2292,6 +2369,9 @@ public class VideoMessageCameraScreen: ViewController {
                 var attributes: [EngineMessage.Attribute] = []
                 if self.cameraState.isViewOnceEnabled {
                     attributes.append(AutoremoveTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil))
+                }
+                if let paidStarsAmount = self.paidStarsAmount {
+                    attributes.append(PaidInstantVideoMessageAttribute(amount: paidStarsAmount, isUnlocked: false))
                 }
                 if let messageEffect {
                     attributes.append(EffectMessageAttribute(id: messageEffect.id))

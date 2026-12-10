@@ -454,6 +454,22 @@ public extension TelegramEngine {
             return _internal_getMessagesLoadIfNecessary(messageIds, postbox: self.account.postbox, network: self.account.network, accountPeerId: self.account.peerId, strategy: strategy)
         }
 
+        /// Pays for a locked paid round video. With the server stub it is unlocked on this device only.
+        public func unlockPaidInstantVideo(messageId: MessageId) -> Signal<Never, NoError> {
+            return self.account.postbox.transaction { transaction -> Void in
+                transaction.updateMessage(messageId, update: { currentMessage in
+                    var attributes = currentMessage.attributes
+                    guard let index = attributes.firstIndex(where: { $0 is PaidInstantVideoMessageAttribute }), let attribute = attributes[index] as? PaidInstantVideoMessageAttribute else {
+                        return .skip
+                    }
+                    attributes[index] = PaidInstantVideoMessageAttribute(amount: attribute.amount, isUnlocked: true)
+                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
+                })
+            }
+            |> ignoreValues
+        }
+        
         public func markMessageContentAsConsumedInteractively(messageId: MessageId) -> Signal<Void, NoError> {
             return _internal_markMessageContentAsConsumedInteractively(postbox: self.account.postbox, messageId: messageId)
         }

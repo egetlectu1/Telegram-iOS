@@ -1,3 +1,5 @@
+> **Seven new features for Telegram for iOS** (master 4334a025, app 13.5), made for the @designers contest. The list, one branch per feature and the server side of each: [FEATURES.md](FEATURES.md). Demo videos and patches: [Releases](https://github.com/egetlectu1/Telegram-iOS/releases).
+
 # Telegram iOS Source Code Compilation Guide
 
 We welcome all developers to use our API and source code to create applications on our platform.

@@ -313,6 +313,8 @@ private func filterMessageAttributesForOutgoingMessage(_ attributes: [MessageAtt
         switch attribute {
         case _ as TextEntitiesMessageAttribute:
             return true
+        case _ as PaidInstantVideoMessageAttribute:
+            return true
         case _ as RichTextMessageAttribute:
             return true
         case _ as InlineBotMessageAttribute:
@@ -681,6 +683,8 @@ private func filterMessageAttributesForForwardedMessage(_ attributes: [MessageAt
             case _ as OutgoingQuickReplyMessageAttribute:
                 return true
             case _ as ForwardOptionsMessageAttribute:
+                return true
+            case _ as ForwardCommentMessageAttribute:
                 return true
             case _ as SendAsMessageAttribute:
                 return true

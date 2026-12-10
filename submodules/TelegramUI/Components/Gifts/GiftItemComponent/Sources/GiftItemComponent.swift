@@ -215,6 +215,9 @@ public final class GiftItemComponent: Component {
     let glassBackground: Bool
     let action: (() -> Void)?
     let contextAction: ((UIView, ContextGesture) -> Void)?
+    /// The owner's own Gifts tab: an eye in the top-left corner says whether the gift is shown on the profile, and a
+    /// double tap on it flips that. With it a hidden gift is drawn as a shown one — only the eye changes.
+    let toggleVisibility: (() -> Void)?
 
     public init(
         context: AccountContext,
@@ -249,7 +252,8 @@ public final class GiftItemComponent: Component {
         baseTheme: PresentationTheme? = nil,
         glassBackground: Bool = false,
         action: (() -> Void)? = nil,
-        contextAction: ((UIView, ContextGesture) -> Void)? = nil
+        contextAction: ((UIView, ContextGesture) -> Void)? = nil,
+        toggleVisibility: (() -> Void)? = nil
     ) {
         self.tintsColors = tintsColors
         self.baseTheme = baseTheme
@@ -284,6 +288,7 @@ public final class GiftItemComponent: Component {
         self.showsLastAnimationFrame = showsLastAnimationFrame
         self.action = action
         self.contextAction = contextAction
+        self.toggleVisibility = toggleVisibility
     }
 
     public static func ==(lhs: GiftItemComponent, rhs: GiftItemComponent) -> Bool {
@@ -378,6 +383,9 @@ public final class GiftItemComponent: Component {
             return false
         }
         if lhs.selectionStyle != rhs.selectionStyle {
+            return false
+        }
+        if (lhs.toggleVisibility == nil) != (rhs.toggleVisibility == nil) {
             return false
         }
         if (lhs.contextAction == nil) != (rhs.contextAction == nil) {
@@ -501,6 +509,7 @@ public final class GiftItemComponent: Component {
         
         private var iconBackground: UIVisualEffectView?
         private var hiddenIcon: UIImageView?
+        private var visibilityEye: GiftVisibilityEyeView?
         private var pinnedIcon: UIImageView?
         private var dateLockedIcon: UIImageView?
         
@@ -1518,6 +1527,38 @@ public final class GiftItemComponent: Component {
                 }
             }
             
+            // The visibility eye takes the top-left corner; the sender's avatar or the pin moves right beside it.
+            let showsVisibilityEye = component.toggleVisibility != nil && !component.isEditing && component.mode == .profile
+            let topLeadingOffset: CGFloat = showsVisibilityEye ? 24.0 : 0.0
+            if showsVisibilityEye {
+                let visibilityEye: GiftVisibilityEyeView
+                if let current = self.visibilityEye {
+                    visibilityEye = current
+                } else {
+                    visibilityEye = GiftVisibilityEyeView(isHidden: component.isHidden)
+                    self.visibilityEye = visibilityEye
+                    self.addSubview(visibilityEye)
+                    if !isFirstTime {
+                        visibilityEye.layer.animateScale(from: 0.01, to: 1.0, duration: 0.2)
+                        visibilityEye.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                    }
+                }
+                visibilityEye.tap = { [weak self] in
+                    self?.component?.action?()
+                }
+                visibilityEye.doubleTap = { [weak self] in
+                    self?.component?.toggleVisibility?()
+                }
+                visibilityEye.updateStrings(hidden: component.strings.PeerInfo_Gifts_Hidden, displayed: component.strings.PeerInfo_Gifts_Displayed)
+                visibilityEye.update(isHidden: component.isHidden, animated: !isFirstTime && previousComponent?.isHidden != component.isHidden)
+                visibilityEye.frame = CGRect(origin: CGPoint(x: 5.0, y: 5.0), size: CGSize(width: 20.0, height: 20.0))
+            } else if let visibilityEye = self.visibilityEye {
+                self.visibilityEye = nil
+                visibilityEye.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { _ in
+                    visibilityEye.removeFromSuperview()
+                })
+            }
+            
             if let peer = component.peer, !component.isPinned && component.mode != .select {
                 let avatarNode: AvatarNode
                 if let current = self.avatarNode {
@@ -1535,7 +1576,7 @@ public final class GiftItemComponent: Component {
                     avatarNode.setPeer(context: component.context, theme: component.baseTheme ?? component.theme, peer: nil, overrideImage: .anonymousSavedMessagesIcon(isColored: true))
                 }
                 
-                avatarNode.frame = CGRect(origin: CGPoint(x: 5.0, y: 5.0), size: CGSize(width: 20.0, height: 20.0))
+                avatarNode.frame = CGRect(origin: CGPoint(x: 5.0 + topLeadingOffset, y: 5.0), size: CGSize(width: 20.0, height: 20.0))
             } else if let avatarNode = self.avatarNode {
                 self.avatarNode = nil
                 avatarNode.view.removeFromSuperview()
@@ -1605,7 +1646,7 @@ public final class GiftItemComponent: Component {
                     iconBackgroundSize = CGSize(width: 48.0, height: 48.0)
                 }
             } else {
-                if component.isHidden {
+                if component.isHidden && !showsVisibilityEye {
                     iconBackgroundSize = CGSize(width: 30.0, height: 30.0)
                 }
             }
@@ -1663,7 +1704,7 @@ public final class GiftItemComponent: Component {
                 }
                 
                 if component.isPinned {
-                    pinnedIcon.frame = CGRect(origin: CGPoint(x: 3.0, y: 3.0), size: CGSize(width: 24.0, height: 24.0))
+                    pinnedIcon.frame = CGRect(origin: CGPoint(x: 3.0 + topLeadingOffset, y: 3.0), size: CGSize(width: 24.0, height: 24.0))
                     pinnedIcon.tintColor = backgroundColor == nil ? component.theme.list.itemSecondaryTextColor : .white
                 } else {
                     let iconSize = CGSize(width: 48.0, height: 48.0)
@@ -1694,7 +1735,7 @@ public final class GiftItemComponent: Component {
                 dateLockedIcon.removeFromSuperview()
             }
                         
-            if component.isHidden && !component.isEditing {
+            if component.isHidden && !component.isEditing && !showsVisibilityEye {
                 let hiddenIcon: UIImageView
                 if let currentIcon = self.hiddenIcon {
                     hiddenIcon = currentIcon
@@ -1988,6 +2029,10 @@ public final class GiftItemComponent: Component {
                 self.containerButton.isUserInteractionEnabled = true
             } else {
                 self.containerButton.isUserInteractionEnabled = false
+            }
+            // The button goes on top above; the eye takes its own taps, so it stays above the button.
+            if let visibilityEye = self.visibilityEye {
+                self.bringSubviewToFront(visibilityEye)
             }
             
             // VoiceOver: a tile is one element, selected while it is the chosen one. A collectible reads "Title #number"
@@ -2331,3 +2376,112 @@ private var ribbonOutlineImage: UIImage? = {
         return UIImage()
     }
 }()
+
+
+/// The eye in a gift's top-left corner on the owner's Gifts tab: open while the gift is shown on the profile,
+/// crossed out while it is hidden. A double tap flips it; a single tap opens the gift, as a tap anywhere else does.
+/// It answers touches a little beyond its 20 pt circle, so the double tap is easy to land.
+private final class GiftVisibilityEyeView: UIView {
+    private let backgroundView: UIVisualEffectView
+    private let iconView = UIImageView()
+    private var isHiddenValue: Bool
+    
+    var tap: (() -> Void)?
+    var doubleTap: (() -> Void)?
+    
+    init(isHidden: Bool) {
+        self.isHiddenValue = isHidden
+        self.backgroundView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+        
+        super.init(frame: CGRect(origin: .zero, size: CGSize(width: 20.0, height: 20.0)))
+        
+        self.backgroundView.clipsToBounds = true
+        self.backgroundView.isUserInteractionEnabled = false
+        self.addSubview(self.backgroundView)
+        
+        self.iconView.contentMode = .scaleAspectFit
+        self.iconView.isUserInteractionEnabled = false
+        self.iconView.image = GiftVisibilityEyeView.icon(isHidden: isHidden)
+        self.addSubview(self.iconView)
+        
+        let doubleTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.doubleTapGesture(_:)))
+        doubleTapRecognizer.numberOfTapsRequired = 2
+        self.addGestureRecognizer(doubleTapRecognizer)
+        
+        let tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
+        tapRecognizer.require(toFail: doubleTapRecognizer)
+        self.addGestureRecognizer(tapRecognizer)
+        
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    private static func icon(isHidden: Bool) -> UIImage? {
+        return generateTintedImage(image: UIImage(bundleImageName: isHidden ? "Peer Info/HideIcon" : "Peer Info/ShowIcon"), color: .white)
+    }
+    
+    private var strings: (hidden: String, displayed: String)?
+    
+    func updateStrings(hidden: String, displayed: String) {
+        self.strings = (hidden, displayed)
+        self.updateAccessibility()
+    }
+    
+    private func updateAccessibility() {
+        if let strings = self.strings {
+            self.accessibilityLabel = self.isHiddenValue ? strings.hidden : strings.displayed
+        }
+    }
+    
+    func update(isHidden: Bool, animated: Bool) {
+        guard self.isHiddenValue != isHidden else {
+            return
+        }
+        self.isHiddenValue = isHidden
+        self.updateAccessibility()
+        
+        if animated, let snapshot = self.iconView.snapshotView(afterScreenUpdates: false) {
+            snapshot.frame = self.iconView.frame
+            self.addSubview(snapshot)
+            snapshot.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false, completion: { [weak snapshot] _ in
+                snapshot?.removeFromSuperview()
+            })
+            snapshot.layer.animateScale(from: 1.0, to: 0.4, duration: 0.15, removeOnCompletion: false)
+            
+            self.iconView.image = GiftVisibilityEyeView.icon(isHidden: isHidden)
+            self.iconView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+            self.iconView.layer.animateSpring(from: 0.4 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4)
+            self.layer.animateSpring(from: 1.25 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.45)
+        } else {
+            self.iconView.image = GiftVisibilityEyeView.icon(isHidden: isHidden)
+        }
+    }
+    
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        
+        self.backgroundView.frame = self.bounds
+        self.backgroundView.layer.cornerRadius = self.bounds.width / 2.0
+        self.iconView.frame = self.bounds.insetBy(dx: 3.0, dy: 3.0)
+    }
+    
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return self.bounds.insetBy(dx: -8.0, dy: -8.0).contains(point)
+    }
+    
+    @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
+        if case .ended = recognizer.state {
+            self.tap?()
+        }
+    }
+    
+    @objc private func doubleTapGesture(_ recognizer: UITapGestureRecognizer) {
+        if case .ended = recognizer.state {
+            self.doubleTap?()
+        }
+    }
+}

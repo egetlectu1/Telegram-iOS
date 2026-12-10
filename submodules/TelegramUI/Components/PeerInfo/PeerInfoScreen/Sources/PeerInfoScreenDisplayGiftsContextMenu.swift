@@ -6,6 +6,10 @@ import SwiftSignalKit
 import TelegramCore
 import ContextUI
 import PeerInfoVisualMediaPaneNode
+import TelegramPresentationData
+import EmojiTextAttachmentView
+import AnimationCache
+import MultiAnimationRenderer
 
 extension PeerInfoScreenNode {
     func displayGiftsContextMenu(source: ContextReferenceContentNode, gesture: ContextGesture?) {
@@ -23,6 +27,7 @@ extension PeerInfoScreenNode {
         }
         
         let giftsContext = pane.giftsContext
+        let context = self.context
         
         var hasVisibility = false
         if case let .channel(channel) = data.peer, channel.hasPermission(.sendSomething) {
@@ -128,6 +133,8 @@ extension PeerInfoScreenNode {
                     
                     giftsContext?.updateSorting(sorting == .date ? .value : .date)
                 })))
+                
+                items.append(contentsOf: giftsAttributeFilterItems(context: context, pane: pane, strings: strings))
             
                 items.append(.separator)
             }
@@ -254,4 +261,120 @@ extension PeerInfoScreenNode {
         self.mediaGalleryContextMenu = contextController
         controller.presentInGlobalOverlay(contextController)
     }
+}
+
+/// "Model ›" and "Backdrop ›" in a Gifts tab's sort menu: each opens a page listing the models (or backdrops) of the
+/// collectibles on the tab, with how many gifts have each; picking one narrows the tab to those gifts, "All Gifts" on the
+/// page undoes it. Nothing when the tab has no collectibles.
+private func giftsAttributeFilterItems(context: AccountContext, pane: PeerInfoGiftsPaneNode, strings: PresentationStrings) -> [ContextMenuItem] {
+    let options = pane.giftsAttributeOptions()
+    if options.models.isEmpty && options.backdrops.isEmpty {
+        return []
+    }
+    let filter = pane.giftsAttributeFilter
+    
+    let checkIcon: (PresentationTheme) -> UIImage? = { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.contextMenu.primaryColor)
+    }
+    let emptyIcon: (PresentationTheme) -> UIImage? = { _ in
+        return UIImage()
+    }
+    let backItem: (String) -> ContextMenuItem = { title in
+        return .action(ContextMenuActionItem(text: title, icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.contextMenu.primaryColor)
+        }, iconPosition: .left, action: { c, _ in
+            c?.popItems()
+        }))
+    }
+    let apply: (GiftsAttributeFilter) -> Void = { [weak pane] updated in
+        pane?.giftsAttributeFilter = updated
+    }
+    
+    func countText(_ count: Int) -> String {
+        return "\(count)"
+    }
+    
+    var items: [ContextMenuItem] = []
+    
+    if !options.models.isEmpty {
+        let modelPage: () -> [ContextMenuItem] = {
+            var pageItems: [ContextMenuItem] = [backItem(strings.Gift_Store_Filter_Model), .separator]
+            pageItems.append(.action(ContextMenuActionItem(text: strings.Gift_Options_Gift_Filter_AllGifts, icon: { _ in nil }, additionalLeftIcon: filter.model == nil ? checkIcon : emptyIcon, action: { _, f in
+                f(.default)
+                var updated = filter
+                updated.model = nil
+                apply(updated)
+            })))
+            for model in options.models {
+                // The model's name with its count in italics, and the model's picture (the first frame of its
+                // animation) as the row's icon.
+                let count = "  \(countText(model.count))"
+                let title = model.name + count
+                let entities = [MessageTextEntity(range: title.count - count.count ..< title.count, type: .Italic)]
+                pageItems.append(.action(ContextMenuActionItem(text: title, entities: entities, icon: { _ in nil }, additionalLeftIcon: filter.model == model.name ? checkIcon : emptyIcon, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), signal: giftModelImage(context: context, file: model.file)), action: { _, f in
+                    f(.default)
+                    var updated = filter
+                    updated.model = model.name
+                    apply(updated)
+                })))
+            }
+            return pageItems
+        }
+        items.append(.action(ContextMenuActionItem(text: strings.Gift_Store_Filter_Model, textLayout: .secondLineWithValue(filter.model ?? strings.Gift_Options_Gift_Filter_AllGifts), icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Gift"), color: theme.contextMenu.primaryColor)
+        }, action: { c, _ in
+            c?.pushItems(items: .single(ContextController.Items(content: .list(modelPage()))))
+        })))
+    }
+    
+    if !options.backdrops.isEmpty {
+        let backdropPage: () -> [ContextMenuItem] = {
+            var pageItems: [ContextMenuItem] = [backItem(strings.Gift_Store_Filter_Backdrop), .separator]
+            pageItems.append(.action(ContextMenuActionItem(text: strings.Gift_Options_Gift_Filter_AllGifts, icon: { _ in nil }, additionalLeftIcon: filter.backdrop == nil ? checkIcon : emptyIcon, action: { _, f in
+                f(.default)
+                var updated = filter
+                updated.backdrop = nil
+                apply(updated)
+            })))
+            for backdrop in options.backdrops {
+                let count = "  \(countText(backdrop.count))"
+                let title = backdrop.name + count
+                pageItems.append(.action(ContextMenuActionItem(text: title, entities: [MessageTextEntity(range: title.count - count.count ..< title.count, type: .Italic)], icon: { _ in
+                    return generateGradientFilledCircleImage(diameter: 24.0, colors: [UIColor(rgb: UInt32(bitPattern: backdrop.innerColor)).cgColor, UIColor(rgb: UInt32(bitPattern: backdrop.outerColor)).cgColor])
+                }, additionalLeftIcon: filter.backdrop == backdrop.name ? checkIcon : emptyIcon, action: { _, f in
+                    f(.default)
+                    var updated = filter
+                    updated.backdrop = backdrop.name
+                    apply(updated)
+                })))
+            }
+            return pageItems
+        }
+        let selectedBackdrop = options.backdrops.first(where: { $0.name == filter.backdrop })
+        items.append(.action(ContextMenuActionItem(text: strings.Gift_Store_Filter_Backdrop, textLayout: .secondLineWithValue(filter.backdrop ?? strings.Gift_Options_Gift_Filter_AllGifts), icon: { theme in
+            // The chosen backdrop's colours, or the most common one's.
+            if let shown = selectedBackdrop ?? options.backdrops.first {
+                return generateGradientFilledCircleImage(diameter: 24.0, colors: [UIColor(rgb: UInt32(bitPattern: shown.innerColor)).cgColor, UIColor(rgb: UInt32(bitPattern: shown.outerColor)).cgColor])
+            }
+            return nil
+        }, action: { c, _ in
+            c?.pushItems(items: .single(ContextController.Items(content: .list(backdropPage()))))
+        })))
+    }
+    
+    return items
+}
+
+/// The first frame of a gift model's animation, for a menu row's icon.
+private func giftModelImage(context: AccountContext, file: TelegramMediaFile) -> Signal<UIImage?, NoError> {
+    return Signal { subscriber in
+        return context.animationRenderer.loadFirstFrameAsImage(cache: context.animationCache, itemId: file.resource.id.stringRepresentation, size: CGSize(width: 90.0, height: 90.0), fetch: animationCacheFetchFile(context: context, userLocation: .other, userContentType: .sticker, resource: .media(media: .standalone(media: file), resource: file.resource), type: AnimationCacheAnimationType(file: file), keyframeOnly: true, customColor: nil), completion: { image in
+            guard let image else {
+                return
+            }
+            subscriber.putNext(UIImage(cgImage: image, scale: 3.0, orientation: .up))
+            subscriber.putCompletion()
+        })
+    }
+    |> deliverOnMainQueue
 }

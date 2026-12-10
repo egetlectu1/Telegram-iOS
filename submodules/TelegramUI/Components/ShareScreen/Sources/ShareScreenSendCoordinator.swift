@@ -142,6 +142,14 @@ final class ShareScreenSendCoordinator {
             if caption.length > 0 { messages.append(textMessage(caption)) }
             messages.append(textMessage(NSAttributedString(string: ""), mediaReference: .standalone(media: media)))
         case let .messages(source):
+            if ForwardCommentMessageAttribute.isServerStubEnabled, caption.length > 0, source.count == 1, let message = source.first, Self.canCarryForwardComment(message) {
+                // The comment travels with the forward and is shown in its bubble.
+                let correlationId = Int64.random(in: Int64.min ... Int64.max)
+                correlationIds.append(correlationId)
+                let comment = ForwardCommentMessageAttribute(text: caption.string, entities: generateChatInputTextEntities(caption))
+                messages.append(.forward(source: message.id, threadId: threadId, grouping: .none, attributes: attributes + [comment], correlationId: correlationId))
+                break
+            }
             if caption.length > 0 { messages.append(textMessage(caption)) }
             for message in source {
                 let correlationId = Int64.random(in: Int64.min ... Int64.max)
@@ -150,6 +158,24 @@ final class ShareScreenSendCoordinator {
             }
         }
         return messages
+    }
+
+    /// A comment joins a forward the chat draws as a bubble with room for text under its content:
+    /// one message, not an album, sticker or round video.
+    private static func canCarryForwardComment(_ message: EngineRawMessage) -> Bool {
+        if message.groupingKey != nil {
+            return false
+        }
+        for media in message.media {
+            if let file = media as? TelegramMediaFile {
+                if file.isSticker || file.isAnimatedSticker || file.isInstantVideo {
+                    return false
+                }
+            } else if !(media is TelegramMediaImage) && !(media is TelegramMediaWebpage) {
+                return false
+            }
+        }
+        return true
     }
 
     private func isMultipleSlowmodeMessages(caption: NSAttributedString) -> Bool {

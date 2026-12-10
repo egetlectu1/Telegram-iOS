@@ -797,6 +797,10 @@ public final class PendingMessageManager {
                             case let .content(content):
                                 switch content.content {
                                 case let .forward(forwardInfo):
+                                    if ForwardCommentMessageAttribute.isServerStubEnabled, message.attributes.contains(where: { $0 is ForwardCommentMessageAttribute }) {
+                                        // A forward with a comment goes on its own, to the server stub in sendMessageContent.
+                                        break
+                                    }
                                     isForward = true
                                     let batchKey = PendingForwardBatchKey(
                                         destination: PeerIdAndNamespace(peerId: message.id.peerId, namespace: message.id.namespace),
@@ -1719,6 +1723,23 @@ public final class PendingMessageManager {
         let queue = self.queue
         return postbox.transaction { [weak self] transaction -> Signal<Void, NoError> in
             guard let message = transaction.getMessage(messageId) else {
+                return .complete()
+            }
+            
+            var isForward = false
+            if case .forward = content.content {
+                isForward = true
+            }
+            let isStubbedForward = ForwardCommentMessageAttribute.isServerStubEnabled && isForward && message.attributes.contains(where: { $0 is ForwardCommentMessageAttribute })
+            let isStubbedPaidRound = PaidInstantVideoMessageAttribute.isServerStubEnabled && message.attributes.contains(where: { $0 is PaidInstantVideoMessageAttribute })
+            if isStubbedForward || isStubbedPaidRound {
+                // Server stub: the server takes neither a forward with its comment nor a round video as paid media yet.
+                transaction.updateMessage(message.id, update: { currentMessage in
+                    var flags = StoreMessageFlags(currentMessage.flags)
+                    flags.remove(.Unsent)
+                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: flags, tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: currentMessage.attributes, media: currentMessage.media))
+                })
                 return .complete()
             }
             

@@ -183,6 +183,11 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
             }
             self.contextAction(gift: gift, view: view, gesture: gesture)
         }
+        if self.peerId == self.context.account.peerId || self.canManage {
+            self.giftsListView.toggleVisibility = { [weak self] gift in
+                self?.toggleGiftVisibility(gift: gift)
+            }
+        }
         self.giftsListView.displayUnpinScreen = { [weak self] gift, completion in
             guard let self else {
                 return
@@ -491,6 +496,11 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
                 return
             }
             self.contextAction(gift: gift, view: view, gesture: gesture)
+        }
+        if self.peerId == self.context.account.peerId || self.canManage {
+            self.giftsListView.toggleVisibility = { [weak self] gift in
+                self?.toggleGiftVisibility(gift: gift)
+            }
         }
         self.giftsListView.parentController = self.parentController
         self.giftsListView.frame = previousGiftsListView.frame
@@ -988,6 +998,70 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         }
     }
     
+    /// Shows a hidden gift on the profile or hides a shown one, and says so in a toast with the gift's animation: from
+    /// the gift's context menu, and from a double tap on the eye in its corner.
+    private func toggleGiftVisibility(gift: ProfileGiftsContext.State.StarGift) {
+        guard let reference = gift.reference, let presentationData = self.currentParams?.presentationData else {
+            return
+        }
+        let added = !gift.savedToProfile
+        self.profileGifts.updateStarGiftAddedToProfile(reference: reference, added: added)
+        
+        var animationFile: TelegramMediaFile?
+        switch gift.gift {
+        case let .generic(gift):
+            animationFile = gift.file
+        case let .unique(gift):
+            for attribute in gift.attributes {
+                if case let .model(_, file, _, _) = attribute {
+                    animationFile = file
+                    break
+                }
+            }
+        }
+        
+        let text: String
+        if self.peerId.namespace == Namespaces.Peer.CloudChannel {
+            text = added ? presentationData.strings.Gift_Displayed_ChannelText : presentationData.strings.Gift_Hidden_ChannelText
+        } else {
+            text = added ? presentationData.strings.Gift_Displayed_NewText : presentationData.strings.Gift_Hidden_NewText
+        }
+        
+        if let animationFile {
+            // One toast at a time: quick double taps on several gifts replace it rather than stack.
+            self.parentController?.window?.forEachController({ controller in
+                if let controller = controller as? UndoOverlayController {
+                    controller.dismissWithCommitAction()
+                }
+            })
+            let resultController = UndoOverlayController(
+                presentationData: presentationData,
+                content: .sticker(context: self.context, file: animationFile, loop: false, title: nil, text: text, undoText: nil, customAction: nil),
+                elevatedLayout: true,
+                action: { _ in
+                    return true
+                }
+            )
+            // In the screen's own overlay: presented in the window from a tap (no menu closing), the toast would wait
+            // for the next layout of the window to appear.
+            self.parentController?.present(resultController, in: .current)
+        }
+    }
+    
+    /// The sort menu's Model and Backdrop pages: what the tab is narrowed to, and what there is to narrow it to.
+    public var giftsAttributeFilter: GiftsAttributeFilter {
+        get {
+            return self.giftsListView.attributeFilter
+        }
+        set {
+            self.giftsListView.attributeFilter = newValue
+        }
+    }
+    
+    public func giftsAttributeOptions() -> (models: [GiftsAttributeFilter.ModelOption], backdrops: [GiftsAttributeFilter.BackdropOption]) {
+        return self.giftsListView.attributeOptions()
+    }
+    
     private func contextAction(gift: ProfileGiftsContext.State.StarGift, view: UIView, gesture: ContextGesture) {
         guard let currentParams = self.currentParams else {
             return
@@ -1310,45 +1384,7 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         if canManage {
             items.append(.action(ContextMenuActionItem(text: gift.savedToProfile ? strings.PeerInfo_Gifts_Context_Hide : strings.PeerInfo_Gifts_Context_Show, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: gift.savedToProfile ? "Peer Info/HideIcon" : "Peer Info/ShowIcon"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, f in
                 c?.dismiss(completion: { [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    if let reference = gift.reference {
-                        let added = !gift.savedToProfile
-                        profileGifts.updateStarGiftAddedToProfile(reference: reference, added: added)
-                        
-                        var animationFile: TelegramMediaFile?
-                        switch gift.gift {
-                        case let .generic(gift):
-                            animationFile = gift.file
-                        case let .unique(gift):
-                            for attribute in gift.attributes {
-                                if case let .model(_, file, _, _) = attribute {
-                                    animationFile = file
-                                    break
-                                }
-                            }
-                        }
-                                                
-                        let text: String
-                        if self.peerId.namespace == Namespaces.Peer.CloudChannel {
-                            text = added ? presentationData.strings.Gift_Displayed_ChannelText : presentationData.strings.Gift_Hidden_ChannelText
-                        } else {
-                            text = added ? presentationData.strings.Gift_Displayed_NewText : presentationData.strings.Gift_Hidden_NewText
-                        }
-                        
-                        if let animationFile {
-                            let resultController = UndoOverlayController(
-                                presentationData: presentationData,
-                                content: .sticker(context: context, file: animationFile, loop: false, title: nil, text: text, undoText: nil, customAction: nil),
-                                elevatedLayout: true,
-                                action: { _ in
-                                    return true
-                                }
-                            )
-                            self.parentController?.present(resultController, in: .window(.root))
-                        }
-                    }
+                    self?.toggleGiftVisibility(gift: gift)
                 })
             })))
             
