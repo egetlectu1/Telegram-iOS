@@ -313,6 +313,8 @@ private func filterMessageAttributesForOutgoingMessage(_ attributes: [MessageAtt
         switch attribute {
         case _ as TextEntitiesMessageAttribute:
             return true
+        case _ as PaidInstantVideoMessageAttribute:
+            return true
         case _ as RichTextMessageAttribute:
             return true
         case _ as InlineBotMessageAttribute:

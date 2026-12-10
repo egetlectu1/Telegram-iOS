@@ -174,11 +174,22 @@ extension ChatControllerImpl {
                     isBot = true
                 }
                 
+                // A price can be set on a round video posted to a channel or sent to a person.
+                var paidPriceAvailable = false
+                if PaidInstantVideoMessageAttribute.isServerStubEnabled, !isScheduledMessages, !isBot, self.chatLocation.threadId == nil, let peer = self.presentationInterfaceState.renderedPeer?.peer {
+                    if let channel = peer as? TelegramChannel, case .broadcast = channel.info, channel.hasPermission(.sendSomething) {
+                        paidPriceAvailable = true
+                    } else if peer is TelegramUser, peer.id != self.context.account.peerId {
+                        paidPriceAvailable = true
+                    }
+                }
+                
                 let controller = VideoMessageCameraScreen(
                     context: self.context,
                     updatedPresentationData: self.updatedPresentationData,
                     allowLiveUpload: allowLiveUpload,
                     viewOnceAvailable: viewOnceAvailable,
+                    paidPriceAvailable: paidPriceAvailable,
                     inputPanelFrame: (currentInputPanelFrame, self.chatDisplayNode.inputNode != nil),
                     chatNode: self.chatDisplayNode,
                     completion: { [weak self] message, silentPosting, scheduleTime, repeatPeriod in

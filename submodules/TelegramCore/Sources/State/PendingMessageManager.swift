@@ -1722,6 +1722,17 @@ public final class PendingMessageManager {
                 return .complete()
             }
             
+            if PaidInstantVideoMessageAttribute.isServerStubEnabled, message.attributes.contains(where: { $0 is PaidInstantVideoMessageAttribute }) {
+                // Server stub: the server does not accept a round video as paid media yet.
+                transaction.updateMessage(message.id, update: { currentMessage in
+                    var flags = StoreMessageFlags(currentMessage.flags)
+                    flags.remove(.Unsent)
+                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: flags, tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: currentMessage.attributes, media: currentMessage.media))
+                })
+                return .complete()
+            }
+            
             if messageId.peerId.namespace == Namespaces.Peer.SecretChat {
                 PendingMessageManager.sendSecretMessageContent(transaction: transaction, message: message, content: content)
                 return .complete()
