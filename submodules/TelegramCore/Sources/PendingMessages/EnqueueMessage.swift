@@ -682,6 +682,8 @@ private func filterMessageAttributesForForwardedMessage(_ attributes: [MessageAt
                 return true
             case _ as ForwardOptionsMessageAttribute:
                 return true
+            case _ as ForwardCommentMessageAttribute:
+                return true
             case _ as SendAsMessageAttribute:
                 return true
             case _ as MediaSpoilerMessageAttribute:

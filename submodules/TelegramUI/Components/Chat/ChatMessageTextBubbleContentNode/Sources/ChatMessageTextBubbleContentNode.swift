@@ -360,7 +360,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 
                 var rawText: String
-                let attributedText: NSAttributedString
+                var attributedText: NSAttributedString
                 var messageEntities: [MessageTextEntity]?
                 
                 var mediaDuration: Double? = nil
@@ -626,6 +626,19 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     attributedText = NSAttributedString(string: rawText, font: textFont, textColor: messageTheme.primaryTextColor)
                 } else {
                     attributedText = NSAttributedString(string: " ", font: textFont, textColor: messageTheme.primaryTextColor)
+                }
+                
+                if let comment = item.message.attributes.first(where: { $0 is ForwardCommentMessageAttribute }) as? ForwardCommentMessageAttribute, !comment.text.isEmpty {
+                    // The comment written over a forward goes below the forwarded text, a paragraph apart.
+                    let commentText = stringWithAppliedEntities(comment.text, entities: comment.entities, strings: item.presentationData.strings, dateTimeFormat: item.presentationData.dateTimeFormat, baseColor: messageTheme.primaryTextColor, linkColor: messageTheme.linkTextColor, baseFont: textFont, linkFont: textFont, boldFont: messageBodyFonts.body.bold, italicFont: messageBodyFonts.body.italic, boldItalicFont: messageBodyFonts.body.boldItalic, fixedFont: item.presentationData.messageFixedFont, blockQuoteFont: item.presentationData.messageBlockQuoteFont, underlineLinks: messageTheme.primaryTextColor.isEqual(messageTheme.linkTextColor), message: nil)
+                    if rawText.isEmpty {
+                        attributedText = commentText
+                    } else {
+                        let combinedText = NSMutableAttributedString(attributedString: attributedText)
+                        combinedText.append(NSAttributedString(string: "\n\n", font: textFont, textColor: messageTheme.primaryTextColor))
+                        combinedText.append(commentText)
+                        attributedText = combinedText
+                    }
                 }
                 
                 // The custom-emoji attribute is not re-applied here: `stringWithAppliedEntities`
