@@ -1557,6 +1557,20 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         // selection drag scrolls the chat instead of selecting.
         self.listView.scrollGestureHostView.addGestureRecognizer(selectionRecognizer)
 
+        // One finger, while messages are being selected: press and hold on a message, then drag up or
+        // down, and every message the finger passes is selected (or deselected, when the first one was
+        // selected already); at the top and bottom edges the chat scrolls by itself. The hold is what
+        // tells the drag from a scroll, so it only runs in selection mode, where a long press on a
+        // message opens nothing else.
+        let singleTouchSelectionRecognizer = ChatHistoryListSingleTouchSelectionRecognizer(target: self, action: #selector(self.selectionPanGesture(_:)))
+        singleTouchSelectionRecognizer.shouldBegin = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return self.isSelectionGestureEnabled && self.controllerInteraction.selectionState != nil
+        }
+        self.listView.scrollGestureHostView.addGestureRecognizer(singleTouchSelectionRecognizer)
+
         self.loadNextGenericReactionEffect(context: context)
     }
     
@@ -5783,6 +5797,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     let selecting = !(self.controllerInteraction.selectionState?.selectedIds.contains(message.id) ?? false)
                     self.selectionPanState = (selecting, message.id, [])
                     self.controllerInteraction.toggleMessagesSelection(messages.map { $0.id }, selecting)
+
+                    if recognizer is ChatHistoryListSingleTouchSelectionRecognizer {
+                        // The hold has turned into a selection drag: say so, as a long press does.
+                        if self.feedback == nil {
+                            self.feedback = HapticFeedback()
+                        }
+                        self.feedback?.impact(.light)
+                    }
                 }
             case .changed:
                 self.handlePanSelection(location: location)
@@ -6204,4 +6226,27 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         self.listView.scrollGestureHostView.addGestureRecognizer(recognizer)
     }
 
+}
+
+/// The one-finger selection drag: a long press that keeps reporting the finger as it moves. It fails at
+/// once when `shouldBegin` says no (outside selection mode), so the scroll and the message taps are left
+/// alone there; once the hold is recognized, the scroll pan, which grants it no simultaneity, cannot start.
+private final class ChatHistoryListSingleTouchSelectionRecognizer: UILongPressGestureRecognizer {
+    var shouldBegin: (() -> Bool)?
+    
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        
+        self.numberOfTouchesRequired = 1
+        self.minimumPressDuration = 0.25
+        self.allowableMovement = 10.0
+    }
+    
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let shouldBegin = self.shouldBegin, !shouldBegin() {
+            self.state = .failed
+            return
+        }
+        super.touchesBegan(touches, with: event)
+    }
 }
