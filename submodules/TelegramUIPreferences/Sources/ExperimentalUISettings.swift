@@ -103,6 +103,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
     /// is available (MessageWidgetEngine.Override's raw values).
     public var widgetEngine: Int32
     public var coreListChatBackend: Bool
+    public var paidRoundStub: Bool
+    public var paidRoundViewer: Bool
     public var coreListScrollTrace: Bool
     public var chatMediaEditorLegacy: Bool
     public var mediaGridLegacy: Bool
@@ -202,6 +204,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
             widgetsInExtension: false,
             widgetEngine: 0,
             coreListChatBackend: false,
+            paidRoundStub: false,
+            paidRoundViewer: false,
             coreListScrollTrace: false,
             chatMediaEditorLegacy: false,
             mediaGridLegacy: false,
@@ -279,6 +283,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         widgetsInExtension: Bool,
         widgetEngine: Int32,
         coreListChatBackend: Bool,
+        paidRoundStub: Bool,
+        paidRoundViewer: Bool,
         coreListScrollTrace: Bool,
         chatMediaEditorLegacy: Bool,
         mediaGridLegacy: Bool,
@@ -356,6 +362,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.widgetsInExtension = widgetsInExtension
         self.widgetEngine = widgetEngine
         self.coreListChatBackend = coreListChatBackend
+        self.paidRoundStub = paidRoundStub
+        self.paidRoundViewer = paidRoundViewer
         self.coreListScrollTrace = coreListScrollTrace
         self.chatMediaEditorLegacy = chatMediaEditorLegacy
         self.mediaGridLegacy = mediaGridLegacy
@@ -440,6 +448,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.widgetsInExtension = try container.decodeIfPresent(Bool.self, forKey: "widgetsInExtension") ?? false
         self.widgetEngine = try container.decodeIfPresent(Int32.self, forKey: "widgetEngine") ?? 0
         self.coreListChatBackend = try container.decodeIfPresent(Bool.self, forKey: "coreListChatBackend") ?? false
+        self.paidRoundStub = try container.decodeIfPresent(Bool.self, forKey: "paidRoundStub") ?? false
+        self.paidRoundViewer = try container.decodeIfPresent(Bool.self, forKey: "paidRoundViewer") ?? false
         self.coreListScrollTrace = try container.decodeIfPresent(Bool.self, forKey: "coreListScrollTrace") ?? false
         self.chatMediaEditorLegacy = try container.decodeIfPresent(Bool.self, forKey: "chatMediaEditorLegacy") ?? false
         self.mediaGridLegacy = try container.decodeIfPresent(Bool.self, forKey: "mediaGridLegacy") ?? false
@@ -521,6 +531,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encodeIfPresent(self.widgetsInExtension, forKey: "widgetsInExtension")
         try container.encodeIfPresent(self.widgetEngine, forKey: "widgetEngine")
         try container.encodeIfPresent(self.coreListChatBackend, forKey: "coreListChatBackend")
+        try container.encodeIfPresent(self.paidRoundStub, forKey: "paidRoundStub")
+        try container.encodeIfPresent(self.paidRoundViewer, forKey: "paidRoundViewer")
         try container.encodeIfPresent(self.coreListScrollTrace, forKey: "coreListScrollTrace")
         try container.encodeIfPresent(self.chatMediaEditorLegacy, forKey: "chatMediaEditorLegacy")
         try container.encodeIfPresent(self.mediaGridLegacy, forKey: "mediaGridLegacy")
