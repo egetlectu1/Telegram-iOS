@@ -21,6 +21,59 @@ import ShimmerEffect
 import BatchVideoRendering
 import GifVideoLayer
 
+/// GIFs picked in the keyboard's GIF panel to go with the message being typed, in the order they were picked. While
+/// it is not empty the panel is in selection mode: every GIF shows a check circle and a tap toggles it.
+public final class GifPagerSelection {
+    public private(set) var items: [GifPagerContentComponent.Item] = []
+    private var listeners: [Int: () -> Void] = [:]
+    private var nextListenerId = 0
+
+    public init() {
+    }
+
+    public var isEmpty: Bool {
+        return self.items.isEmpty
+    }
+
+    public func contains(_ item: GifPagerContentComponent.Item) -> Bool {
+        return self.items.contains(where: { $0.file.media.fileId == item.file.media.fileId })
+    }
+
+    public func toggle(_ item: GifPagerContentComponent.Item) {
+        if let index = self.items.firstIndex(where: { $0.file.media.fileId == item.file.media.fileId }) {
+            self.items.remove(at: index)
+        } else {
+            self.items.append(item)
+        }
+        self.notify()
+    }
+
+    public func clear() {
+        if self.items.isEmpty {
+            return
+        }
+        self.items = []
+        self.notify()
+    }
+
+    public func addListener(_ f: @escaping () -> Void) -> Int {
+        let id = self.nextListenerId
+        self.nextListenerId += 1
+        self.listeners[id] = f
+        return id
+    }
+
+    public func removeListener(_ id: Int) {
+        self.listeners.removeValue(forKey: id)
+    }
+
+    private func notify() {
+        for (_, f) in self.listeners {
+            f()
+        }
+    }
+}
+
 public final class GifPagerContentComponent: Component {
     public typealias EnvironmentType = (EntityKeyboardChildEnvironment, PagerComponentChildEnvironment)
     
@@ -38,6 +91,7 @@ public final class GifPagerContentComponent: Component {
         public let updateSearchQuery: ([String]?) -> Void
         public let hideBackground: Bool
         public let hasSearch: Bool
+        public let selection: GifPagerSelection?
         
         public init(
             performItemAction: @escaping (Item, UIView, CGRect) -> Void,
@@ -46,8 +100,10 @@ public final class GifPagerContentComponent: Component {
             openSearch: @escaping () -> Void,
             updateSearchQuery: @escaping ([String]?) -> Void,
             hideBackground: Bool,
-            hasSearch: Bool
+            hasSearch: Bool,
+            selection: GifPagerSelection? = nil
         ) {
+            self.selection = selection
             self.performItemAction = performItemAction
             self.openGifContextMenu = openGifContextMenu
             self.loadMore = loadMore
@@ -482,6 +538,8 @@ public final class GifPagerContentComponent: Component {
         private var component: GifPagerContentComponent?
         private var pagerEnvironment: PagerComponentChildEnvironment?
         private var theme: PresentationTheme?
+        private var selectionMarks: [ItemKey: CALayer] = [:]
+        private var selectionListener: (GifPagerSelection, Int)?
         private var itemLayout: ItemLayout?
         private var batchVideoContext: BatchVideoRenderingContext?
         
@@ -839,6 +897,8 @@ public final class GifPagerContentComponent: Component {
                 }
             }
 
+            self.updateSelectionMarks(animated: false)
+
             var removedIds: [ItemKey] = []
             for (id, itemLayer) in self.visibleItemLayers {
                 if !validIds.contains(id) {
@@ -863,6 +923,76 @@ public final class GifPagerContentComponent: Component {
             
             transition.setPosition(view: self.mirrorSearchHeaderContainer, position: self.scrollView.center)
             transition.setBounds(view: self.mirrorSearchHeaderContainer, bounds: searchContainerBounds)
+        }
+        
+        /// The check circle in each visible GIF's corner while GIFs are being picked: filled and checked on the picked
+        /// ones, an empty ring on the rest; none outside selection mode.
+        private func updateSelectionMarks(animated: Bool) {
+            guard let component = self.component, let selection = component.inputInteraction.selection, let theme = self.theme else {
+                for (_, mark) in self.selectionMarks {
+                    mark.removeFromSuperlayer()
+                }
+                self.selectionMarks.removeAll()
+                return
+            }
+            if self.selectionListener?.0 !== selection {
+                if let (previous, id) = self.selectionListener {
+                    previous.removeListener(id)
+                }
+                let id = selection.addListener({ [weak self] in
+                    self?.updateSelectionMarks(animated: true)
+                })
+                self.selectionListener = (selection, id)
+            }
+            
+            let markSize = CGSize(width: 24.0, height: 24.0)
+            var validKeys = Set<ItemKey>()
+            if !selection.isEmpty {
+                for (key, itemLayer) in self.visibleItemLayers {
+                    guard let item = itemLayer.item else {
+                        continue
+                    }
+                    validKeys.insert(key)
+                    let isSelected = selection.contains(item)
+                    let mark: CALayer
+                    var isNew = false
+                    if let current = self.selectionMarks[key] {
+                        mark = current
+                    } else {
+                        mark = CALayer()
+                        self.selectionMarks[key] = mark
+                        isNew = true
+                    }
+                    mark.zPosition = 10.0
+                    if mark.superlayer !== self.scrollView.layer {
+                        self.scrollView.layer.addSublayer(mark)
+                    }
+                    let wasSelected = (mark.value(forKey: "isSelected") as? Bool) ?? false
+                    if isNew || wasSelected != isSelected {
+                        mark.contents = GifPagerContentComponent.selectionMarkImage(isSelected: isSelected, accentColor: theme.list.itemCheckColors.fillColor, checkColor: theme.list.itemCheckColors.foregroundColor)?.cgImage
+                        mark.setValue(isSelected, forKey: "isSelected")
+                        if animated && !isNew && isSelected {
+                            mark.animateSpring(from: 0.6 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4)
+                        }
+                    }
+                    let itemFrame = itemLayer.frame
+                    mark.frame = CGRect(origin: CGPoint(x: itemFrame.maxX - markSize.width - 5.0, y: itemFrame.minY + 5.0), size: markSize)
+                    if isNew && animated {
+                        mark.animateScale(from: 0.01, to: 1.0, duration: 0.2)
+                        mark.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                    }
+                }
+            }
+            for (key, mark) in self.selectionMarks where !validKeys.contains(key) {
+                self.selectionMarks.removeValue(forKey: key)
+                if animated {
+                    mark.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak mark] _ in
+                        mark?.removeFromSuperlayer()
+                    })
+                } else {
+                    mark.removeFromSuperlayer()
+                }
+            }
         }
         
         private func updateShimmerIfNeeded() {
@@ -1013,5 +1143,36 @@ public final class GifPagerContentComponent: Component {
     
     public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
+    }
+}
+
+extension GifPagerContentComponent {
+    static func selectionMarkImage(isSelected: Bool, accentColor: UIColor, checkColor: UIColor) -> UIImage? {
+        return generateImage(CGSize(width: 24.0, height: 24.0), rotatedContext: { size, context in
+            let bounds = CGRect(origin: .zero, size: size)
+            context.clear(bounds)
+            let ring = bounds.insetBy(dx: 1.0, dy: 1.0)
+            if isSelected {
+                context.setFillColor(accentColor.cgColor)
+                context.fillEllipse(in: ring)
+                context.setStrokeColor(UIColor.white.cgColor)
+                context.setLineWidth(1.5)
+                context.strokeEllipse(in: ring)
+                context.setStrokeColor(checkColor.cgColor)
+                context.setLineWidth(2.0)
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                context.move(to: CGPoint(x: 7.0, y: 12.5))
+                context.addLine(to: CGPoint(x: 10.5, y: 16.0))
+                context.addLine(to: CGPoint(x: 17.0, y: 9.0))
+                context.strokePath()
+            } else {
+                context.setFillColor(UIColor(white: 0.0, alpha: 0.25).cgColor)
+                context.fillEllipse(in: ring)
+                context.setStrokeColor(UIColor.white.cgColor)
+                context.setLineWidth(1.5)
+                context.strokeEllipse(in: ring)
+            }
+        })
     }
 }

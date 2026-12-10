@@ -409,6 +409,23 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
     private let interaction: ChatEntityKeyboardInputNode.Interaction?
     private var inputNodeInteraction: ChatMediaInputNodeInteraction?
 
+    /// GIFs picked in the GIF panel to be sent with the text in the input field as one message (see `ChatControllerNode`).
+    public let gifSelection = GifPagerSelection()
+
+    /// Picking GIFs for a message: a chat with a peer, not a secret chat and not the scheduled messages.
+    fileprivate var canPickGifsForMessage: Bool {
+        guard let interfaceState = self.currentState?.interfaceState else {
+            return false
+        }
+        if case .scheduledMessages = interfaceState.subject {
+            return false
+        }
+        guard case let .peer(peerId) = interfaceState.chatLocation else {
+            return false
+        }
+        return peerId.namespace != Namespaces.Peer.SecretChat
+    }
+
     private let trendingGifsPromise = Promise<ChatMediaInputGifPaneTrendingState?>(nil)
 
     private var isMarkInputCollapsed: Bool = false
@@ -1661,8 +1678,13 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
         })
 
         self.gifInputInteraction = GifPagerContentComponent.InputInteraction(
-            performItemAction: { [weak interaction] item, view, rect in
+            performItemAction: { [weak self, weak interaction] item, view, rect in
                 guard let interaction else {
+                    return
+                }
+                // While GIFs are being picked for the message, a tap picks or unpicks one instead of sending it.
+                if let self, !self.gifSelection.isEmpty {
+                    self.gifSelection.toggle(item)
                     return
                 }
 
@@ -1700,7 +1722,8 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
                 }
             },
             hideBackground: currentInputData.gifs?.component.hideBackground ?? false,
-            hasSearch: currentInputData.gifs?.component.inputInteraction.hasSearch ?? false
+            hasSearch: currentInputData.gifs?.component.inputInteraction.hasSearch ?? false,
+            selection: self.gifSelection
         )
 
         self.switchToTextInput = { [weak self] in
@@ -2221,6 +2244,17 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
             let gallery = strongSelf.context.sharedContext.makeGalleryController(context: strongSelf.context, source: .standaloneMessage(message, nil), streamSingleVideo: true, isPreview: true)
 
             var items: [ContextMenuItem] = []
+            // Pick this GIF (and, by tapping, more) to go with the text being typed as one message.
+            if strongSelf.canPickGifsForMessage {
+                let pickItem = GifPagerContentComponent.Item(file: file, contextResult: contextResult)
+                let isPicked = strongSelf.gifSelection.contains(pickItem)
+                items.append(.action(ContextMenuActionItem(text: isPicked ? presentationData.strings.StorageManagement_ContextDeselect : presentationData.strings.Common_Select, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Select"), color: theme.actionSheet.primaryTextColor)
+                }, action: { [weak self] _, f in
+                    f(.dismissWithoutContent)
+                    self?.gifSelection.toggle(pickItem)
+                })))
+            }
             items.append(.action(ContextMenuActionItem(text: presentationData.strings.MediaPicker_Send, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Resend"), color: theme.actionSheet.primaryTextColor)
             }, action: { [weak self] _, f in

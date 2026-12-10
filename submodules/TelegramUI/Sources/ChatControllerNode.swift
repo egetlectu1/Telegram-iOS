@@ -5895,6 +5895,12 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 }
             }
             
+            // GIFs picked in the keyboard's GIF panel go with this text as one message.
+            if let inputNode = self.inputNode as? ChatEntityKeyboardInputNode, !inputNode.gifSelection.isEmpty, let albumMessages = chatTextWithGifsAlbumMessages(context: self.context, messages: messages, gifs: inputNode.gifSelection.items) {
+                messages = albumMessages
+                inputNode.gifSelection.clear()
+            }
+            
             if !messages.isEmpty, let messageEffect {
                 messages[0] = messages[0].withUpdatedAttributes { attributes in
                     var attributes = attributes
