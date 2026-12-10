@@ -988,6 +988,20 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         }
     }
     
+    /// The sort menu's Model and Backdrop pages: what the tab is narrowed to, and what there is to narrow it to.
+    public var giftsAttributeFilter: GiftsAttributeFilter {
+        get {
+            return self.giftsListView.attributeFilter
+        }
+        set {
+            self.giftsListView.attributeFilter = newValue
+        }
+    }
+    
+    public func giftsAttributeOptions() -> (models: [GiftsAttributeFilter.ModelOption], backdrops: [GiftsAttributeFilter.BackdropOption]) {
+        return self.giftsListView.attributeOptions()
+    }
+    
     private func contextAction(gift: ProfileGiftsContext.State.StarGift, view: UIView, gesture: ContextGesture) {
         guard let currentParams = self.currentParams else {
             return

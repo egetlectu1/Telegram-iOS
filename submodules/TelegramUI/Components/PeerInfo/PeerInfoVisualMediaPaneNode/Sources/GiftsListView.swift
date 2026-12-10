@@ -76,6 +76,21 @@ final class GiftsListView: UIView {
     }
             
     private var starsProducts: [ProfileGiftsContext.State.StarGift]?
+    /// The gifts as the context gives them, before `attributeFilter`.
+    private var unfilteredStarsProducts: [ProfileGiftsContext.State.StarGift]?
+    private var canLoadMoreGifts = false
+    /// A collectible's model or backdrop the tab is narrowed to, picked from the sort menu. The context has no such
+    /// filter on the server, so it is applied here, to the gifts loaded so far, and while it is on the rest are loaded.
+    var attributeFilter = GiftsAttributeFilter() {
+        didSet {
+            if self.attributeFilter != oldValue {
+                self.applyAttributeFilter()
+                let _ = self.updateScrolling(transition: .spring(duration: 0.45))
+                self.onContentUpdated()
+                self.loadAllIfFiltering()
+            }
+        }
+    }
     private var starsItems: [AnyHashable: (StarGiftReference?, ComponentView<Empty>)] = [:]
     
     private var deletedReferences = Set<StarGiftReference>()
@@ -197,9 +212,16 @@ final class GiftsListView: UIView {
                 self.starsProducts = stateItems
                 self.pinnedReferences = Array(stateItems.filter { $0.pinnedToTop }.compactMap { $0.reference })
             } else {
-                self.starsProducts = state.filteredGifts
+                self.unfilteredStarsProducts = state.filteredGifts
+                self.applyAttributeFilter()
                 self.pinnedReferences = Array(state.gifts.filter { $0.pinnedToTop }.compactMap { $0.reference })
             }
+            if case let .ready(canLoadMore, _) = state.dataState {
+                self.canLoadMoreGifts = canLoadMore
+            } else {
+                self.canLoadMoreGifts = false
+            }
+            self.loadAllIfFiltering()
             
             self.resultsAreEmpty = state.filter == .All && state.gifts.isEmpty && state.dataState != .loading
             self.filteredResultsAreEmpty = state.filter != .All && state.filteredGifts.isEmpty
@@ -450,6 +472,63 @@ final class GiftsListView: UIView {
         }
     }
                     
+    /// The models and backdrops among the collectibles loaded so far, each with how many gifts have it, most common first:
+    /// the sort menu's Model and Backdrop pages.
+    func attributeOptions() -> (models: [GiftsAttributeFilter.ModelOption], backdrops: [GiftsAttributeFilter.BackdropOption]) {
+        var models: [String: GiftsAttributeFilter.ModelOption] = [:]
+        var backdrops: [String: GiftsAttributeFilter.BackdropOption] = [:]
+        var modelOrder: [String] = []
+        var backdropOrder: [String] = []
+        for product in self.unfilteredStarsProducts ?? [] {
+            guard case let .unique(gift) = product.gift else {
+                continue
+            }
+            for attribute in gift.attributes {
+                switch attribute {
+                case let .model(name, file, _, _):
+                    if models[name] == nil {
+                        models[name] = GiftsAttributeFilter.ModelOption(name: name, file: file, count: 0)
+                        modelOrder.append(name)
+                    }
+                    models[name]?.count += 1
+                case let .backdrop(name, _, innerColor, outerColor, _, _, _):
+                    if backdrops[name] == nil {
+                        backdrops[name] = GiftsAttributeFilter.BackdropOption(name: name, innerColor: innerColor, outerColor: outerColor, count: 0)
+                        backdropOrder.append(name)
+                    }
+                    backdrops[name]?.count += 1
+                default:
+                    break
+                }
+            }
+        }
+        let sortedModels = modelOrder.compactMap { models[$0] }.enumerated().sorted { lhs, rhs in
+            lhs.element.count != rhs.element.count ? lhs.element.count > rhs.element.count : lhs.offset < rhs.offset
+        }.map { $0.element }
+        let sortedBackdrops = backdropOrder.compactMap { backdrops[$0] }.enumerated().sorted { lhs, rhs in
+            lhs.element.count != rhs.element.count ? lhs.element.count > rhs.element.count : lhs.offset < rhs.offset
+        }.map { $0.element }
+        return (sortedModels, sortedBackdrops)
+    }
+    
+    private func applyAttributeFilter() {
+        guard let unfilteredStarsProducts = self.unfilteredStarsProducts else {
+            return
+        }
+        let filter = self.attributeFilter
+        if filter.isEmpty {
+            self.starsProducts = unfilteredStarsProducts
+        } else {
+            self.starsProducts = unfilteredStarsProducts.filter { filter.matches($0.gift) }
+        }
+    }
+    
+    private func loadAllIfFiltering() {
+        if !self.attributeFilter.isEmpty && self.canLoadMoreGifts {
+            self.profileGifts.loadMore()
+        }
+    }
+    
     func loadMore() {
         self.profileGifts.loadMore()
     }
@@ -1361,5 +1440,57 @@ private final class ReorderGestureRecognizer: UIGestureRecognizer {
                 self.state = .failed
             }
         }
+    }
+}
+
+
+/// The sort menu's Model and Backdrop choices on a Gifts tab: at most one of each, nil for any.
+public struct GiftsAttributeFilter: Equatable {
+    public struct ModelOption {
+        public let name: String
+        public let file: TelegramMediaFile
+        public internal(set) var count: Int
+    }
+    
+    public struct BackdropOption {
+        public let name: String
+        public let innerColor: Int32
+        public let outerColor: Int32
+        public internal(set) var count: Int
+    }
+    
+    public var model: String?
+    public var backdrop: String?
+    
+    public init(model: String? = nil, backdrop: String? = nil) {
+        self.model = model
+        self.backdrop = backdrop
+    }
+    
+    public var isEmpty: Bool {
+        return self.model == nil && self.backdrop == nil
+    }
+    
+    public func matches(_ gift: StarGift) -> Bool {
+        guard case let .unique(uniqueGift) = gift else {
+            return self.isEmpty
+        }
+        var modelMatches = self.model == nil
+        var backdropMatches = self.backdrop == nil
+        for attribute in uniqueGift.attributes {
+            switch attribute {
+            case let .model(name, _, _, _):
+                if name == self.model {
+                    modelMatches = true
+                }
+            case let .backdrop(name, _, _, _, _, _, _):
+                if name == self.backdrop {
+                    backdropMatches = true
+                }
+            default:
+                break
+            }
+        }
+        return modelMatches && backdropMatches
     }
 }
