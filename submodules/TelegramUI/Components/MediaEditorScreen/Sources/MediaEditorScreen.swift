@@ -3722,7 +3722,9 @@ public final class MediaEditorScreenImpl: ViewController, MediaEditorScreen, UID
                     if let maybeFile = messages.first?.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile, maybeFile.isVideo, let _ = self.context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(maybeFile.resource.id), pathExtension: nil) {
                         messageFile = maybeFile
                     }
-                    if "".isEmpty {
+                    // Of the videos, only a round video message keeps playing in the story — inside its circle, as
+                    // in the channel; any other video message is reposted as a still.
+                    if let file = messageFile, !file.isInstantVideo {
                         messageFile = nil
                     }
                     

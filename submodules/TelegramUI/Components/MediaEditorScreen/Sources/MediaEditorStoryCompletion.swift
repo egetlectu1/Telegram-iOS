@@ -506,7 +506,13 @@ extension MediaEditorScreenImpl {
                 |> map { image in
                     return (image, nil)
                 }
-                duration = 5.0
+                // A reposted round video message plays for its own length (the editor's reference player is the
+                // round); any other message, a still, keeps the default.
+                if case .message = subject, let roundDuration = mediaEditor.duration, roundDuration > 0.0 {
+                    duration = min(roundDuration, storyMaxVideoDuration)
+                } else {
+                    duration = 5.0
+                }
             case .sticker:
                 let image = generateImage(storyDimensions, contextGenerator: { size, context in
                     context.clear(CGRect(origin: .zero, size: size))

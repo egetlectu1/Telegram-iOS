@@ -1,3 +1,5 @@
+> **This branch: Share a channel's round video to a story — and it keeps playing** — Telegram for iOS (master 4334a025, app 13.5) with one new feature, made for the @designers contest. What it does, how to try it, server side and limitations: [FEATURE.md](FEATURE.md). Demo video and patch: [release round-to-story-1.0](https://github.com/egetlectu1/Telegram-iOS/releases/tag/round-to-story-1.0). All features together: branch `release/all`.
+
 # Telegram iOS Source Code Compilation Guide
 
 We welcome all developers to use our API and source code to create applications on our platform.

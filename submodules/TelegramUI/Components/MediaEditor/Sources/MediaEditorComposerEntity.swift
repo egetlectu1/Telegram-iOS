@@ -489,13 +489,22 @@ final class MediaEditorComposerStickerEntity: MediaEditorComposerEntity {
                     if let sampleBuffer, let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
                         if self.videoAlphaMask == nil {
                             let size = CGSize(width: CVPixelBufferGetWidth(imageBuffer), height: CVPixelBufferGetHeight(imageBuffer))
+                            // A round video message stays round in the exported story, as it plays in the editor.
+                            var isRound = false
+                            if case let .video(file) = self.content, file.isInstantVideo {
+                                isRound = true
+                            }
                             let circleImage = generateImage(size, scale: 1.0, rotatedContext: { size, context in
                                 context.clear(CGRect(origin: .zero, size: size))
                                 context.setFillColor(UIColor.white.cgColor)
                                 
-                                let path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: floor(size.width * 0.03))
-                                context.addPath(path.cgPath)
-                                context.fillPath()
+                                if isRound {
+                                    context.fillEllipse(in: CGRect(origin: .zero, size: size))
+                                } else {
+                                    let path = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: floor(size.width * 0.03))
+                                    context.addPath(path.cgPath)
+                                    context.fillPath()
+                                }
                             })!
                             self.videoAlphaMask = circleImage.cgImage
                         }
