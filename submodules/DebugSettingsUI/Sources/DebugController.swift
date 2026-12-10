@@ -784,6 +784,9 @@ private enum DebugControllerEntry: ItemListNodeEntry {
     case callDred(Bool?)
     case playerV2(Bool)
     case devRequests(Bool)
+    case forwardCommentStub(Bool)
+    case paidRoundStub(Bool)
+    case paidRoundViewer(Bool)
     case enableUpdates(Bool)
     case concurrentAudioSession(Bool)
     case pwa(Bool)
@@ -825,6 +828,12 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             return DebugControllerSection.logs.rawValue
         case .resetAppHeader, .resetDatabase, .resetDatabaseAndCache, .clearTips, .resetNotifications, .fillLocalSavedMessageCache, .resetHoles, .resetTagHoles, .reindexUnread, .resetCacheIndex, .reindexCache, .optimizeDatabase, .restorePurchases, .removeDownloadedModels, .resetWebViewCache:
             return DebugControllerSection.resetApp.rawValue
+        case .forwardCommentStub:
+            return DebugControllerSection.experiments.rawValue
+        case .paidRoundStub:
+            return DebugControllerSection.experiments.rawValue
+        case .paidRoundViewer:
+            return DebugControllerSection.experiments.rawValue
         case .experimentsHeader, .keepChatNavigationStack, .skipReadHistory, .alwaysDisplayTyping, .debugRatingLayout, .crashOnSlowQueries, .crashOnMemoryPressure:
             return DebugControllerSection.experiments.rawValue
         case .crash, .resetBiometricsData, .photoPreview, .knockoutWallpaper, .compressedEmojiCache, .storiesJpegExperiment, .checkSerializedData, .enableQuickReactionSwitch, .experimentalCompatibility, .enableDebugDataDisplay, .fakeGlass, .forceClearGlass, .debugRipple, .inputDecEngineEditor, .coreListChatBackend, .coreListScrollTrace, .respectSystemMicrophone, .useModernVideoMessagePipeline, .videoMessageCameraMode, .browserExperiment, .allForumsHaveTabs, .enableReactionOverrides, .disableReloginTokens, .experimentalCallMute, .groupCallCustomEngine, .callVideoDebugControls, .groupCallScreenShareAsCamera, .groupCallAv1ScreenSharing, .groupCallDredLoss, .callDred, .playerV2, .devRequests, .enableUpdates, .pwa, .enableLocalTranslation, .speechModels, .deleteLocalTranscriptions, .recordDictationAudio, .sendDictationAudio, .testPasscodeMigration, .concurrentAudioSession:
@@ -984,6 +993,12 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             return 63
         case .devRequests:
             return 64
+        case .forwardCommentStub:
+            return 124
+        case .paidRoundStub:
+            return 125
+        case .paidRoundViewer:
+            return 126
         case .pwa:
             return 65
         case .enableLocalTranslation:
@@ -2111,6 +2126,36 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                     })
                 }).start()
             })
+        case let .forwardCommentStub(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Forward comment: server stub", value: value, sectionId: self.section, style: .blocks, updated: { value in
+                let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
+                    transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
+                        var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
+                        settings.forwardCommentStub = value
+                        return EnginePreferencesEntry(settings)
+                    })
+                }).start()
+            })
+        case let .paidRoundStub(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Paid round video: server stub", value: value, sectionId: self.section, style: .blocks, updated: { value in
+                let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
+                    transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
+                        var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
+                        settings.paidRoundStub = value
+                        return EnginePreferencesEntry(settings)
+                    })
+                }).start()
+            })
+        case let .paidRoundViewer(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Paid round video: viewer preview", value: value, sectionId: self.section, style: .blocks, updated: { value in
+                let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
+                    transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
+                        var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
+                        settings.paidRoundViewer = value
+                        return EnginePreferencesEntry(settings)
+                    })
+                }).start()
+            })
         case let .devRequests(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "DevRequests", value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
@@ -2676,6 +2721,9 @@ private func debugControllerEntries(context: AccountContext?, sharedContext: Sha
         entries.append(.groupCallAv1ScreenSharing(experimentalSettings.groupCallAv1ScreenSharing))
         entries.append(.groupCallDredLoss(experimentalSettings.groupCallDredLossOverride))
         entries.append(.callDred(experimentalSettings.callDredOverride))
+        entries.append(.forwardCommentStub(experimentalSettings.forwardCommentStub))
+        entries.append(.paidRoundStub(experimentalSettings.paidRoundStub))
+        entries.append(.paidRoundViewer(experimentalSettings.paidRoundViewer))
 
         entries.append(.logTranslationRecognition(experimentalSettings.logLanguageRecognition))
         entries.append(.resetTranslationStates)

@@ -1,16 +1,34 @@
 import Foundation
 import Postbox
+import SwiftSignalKit
 
 /// A price in Stars on a round video message. Everyone but its sender sees the video locked until
 /// they pay the price.
 public final class PaidInstantVideoMessageAttribute: MessageAttribute {
+    private static let serverStubValue = Atomic<Bool>(value: false)
+    private static let viewerPreviewValue = Atomic<Bool>(value: false)
     /// The server rejects a round video as paid media (`EXTENDED_MEDIA_TYPE_INVALID`). Until it
-    /// accepts one, the `--paid-round-stub` launch argument stands in for it: a paid round is not
-    /// sent, it stays on this device and is marked as sent, and paying for one unlocks it here.
-    public static let isServerStubEnabled: Bool = ProcessInfo.processInfo.arguments.contains("--paid-round-stub")
-    /// With the stub, `--paid-round-viewer` shows the sender's own paid rounds the way a viewer
-    /// sees them, so both sides can be tried on one account.
-    public static let isViewerPreviewEnabled: Bool = isServerStubEnabled && ProcessInfo.processInfo.arguments.contains("--paid-round-viewer")
+    /// accepts one, the "Paid round video: server stub" debug switch stands in for it: a paid round
+    /// is not sent, it stays on this device and is marked as sent, and paying for one unlocks it
+    /// here. Set by the app from its experimental settings.
+    public static var isServerStubEnabled: Bool {
+        get {
+            return serverStubValue.with { $0 }
+        }
+        set {
+            let _ = serverStubValue.swap(newValue)
+        }
+    }
+    /// With the stub, the "Paid round video: viewer preview" debug switch shows the sender's own
+    /// paid rounds the way a viewer sees them, so both sides can be tried on one account.
+    public static var isViewerPreviewEnabled: Bool {
+        get {
+            return isServerStubEnabled && viewerPreviewValue.with { $0 }
+        }
+        set {
+            let _ = viewerPreviewValue.swap(newValue)
+        }
+    }
     
     public let amount: Int64
     public let isUnlocked: Bool
