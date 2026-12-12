@@ -2420,8 +2420,12 @@ private final class GiftVisibilityEyeView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
     
+    // Tinted once for all tiles, not for every gift on the tab.
+    private static let shownIcon = generateTintedImage(image: UIImage(bundleImageName: "Peer Info/ShowIcon"), color: .white)
+    private static let hiddenIcon = generateTintedImage(image: UIImage(bundleImageName: "Peer Info/HideIcon"), color: .white)
+    
     private static func icon(isHidden: Bool) -> UIImage? {
-        return generateTintedImage(image: UIImage(bundleImageName: isHidden ? "Peer Info/HideIcon" : "Peer Info/ShowIcon"), color: .white)
+        return isHidden ? GiftVisibilityEyeView.hiddenIcon : GiftVisibilityEyeView.shownIcon
     }
     
     private var strings: (hidden: String, displayed: String)?
