@@ -19,7 +19,7 @@ The server takes no albums of GIF documents: `messages.sendMultiMedia` with two 
 Size: 4 files, +276 / −3. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature; `text-gifs.patch` in the release `text-gifs-1.0` is the same change as a patch.
 
 ## Demo
-`demo.mp4` (30 s): type "Last night was wild" → emoji panel → GIFs → 🎉 → long-press a GIF → Select → tap two more → Send → one message with three GIFs and the caption. White rings show the touches (a local recording aid, not part of the patch).
+`demo.mp4` (37 s): type "Best night of the tour" → emoji panel → GIFs → 🎉 → long-press a GIF → Select → tap two more → scroll the panel (the check circles stay on their GIFs) → Send → one message with three GIFs and the caption. White rings show the touches (a local recording aid, not part of the patch).
 
 ## How to check
 Any chat → type a text → GIF panel → long-press a GIF → Select → tap more GIFs → Send.
