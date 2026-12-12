@@ -538,8 +538,10 @@ public final class GifPagerContentComponent: Component {
         private var component: GifPagerContentComponent?
         private var pagerEnvironment: PagerComponentChildEnvironment?
         private var theme: PresentationTheme?
-        private var selectionMarks: [ItemKey: CALayer] = [:]
+        private var selectionMarks: [ItemKey: SimpleLayer] = [:]
         private var selectionListener: (GifPagerSelection, Int)?
+        /// The two check circle images, drawn once per theme rather than for every visible GIF.
+        private var selectionMarkImages: (theme: PresentationTheme, selected: CGImage?, unselected: CGImage?)?
         private var itemLayout: ItemLayout?
         private var batchVideoContext: BatchVideoRenderingContext?
         
@@ -948,18 +950,30 @@ public final class GifPagerContentComponent: Component {
             let markSize = CGSize(width: 24.0, height: 24.0)
             var validKeys = Set<ItemKey>()
             if !selection.isEmpty {
+                let markImages: (selected: CGImage?, unselected: CGImage?)
+                if let current = self.selectionMarkImages, current.theme === theme {
+                    markImages = (current.selected, current.unselected)
+                } else {
+                    let checkColors = theme.list.itemCheckColors
+                    markImages = (
+                        GifPagerContentComponent.selectionMarkImage(isSelected: true, accentColor: checkColors.fillColor, checkColor: checkColors.foregroundColor)?.cgImage,
+                        GifPagerContentComponent.selectionMarkImage(isSelected: false, accentColor: checkColors.fillColor, checkColor: checkColors.foregroundColor)?.cgImage
+                    )
+                    self.selectionMarkImages = (theme, markImages.selected, markImages.unselected)
+                }
                 for (key, itemLayer) in self.visibleItemLayers {
                     guard let item = itemLayer.item else {
                         continue
                     }
                     validKeys.insert(key)
                     let isSelected = selection.contains(item)
-                    let mark: CALayer
+                    // A layer without implicit animations: it moves with its GIF while the panel scrolls.
+                    let mark: SimpleLayer
                     var isNew = false
                     if let current = self.selectionMarks[key] {
                         mark = current
                     } else {
-                        mark = CALayer()
+                        mark = SimpleLayer()
                         self.selectionMarks[key] = mark
                         isNew = true
                     }
@@ -967,10 +981,9 @@ public final class GifPagerContentComponent: Component {
                     if mark.superlayer !== self.scrollView.layer {
                         self.scrollView.layer.addSublayer(mark)
                     }
-                    let wasSelected = (mark.value(forKey: "isSelected") as? Bool) ?? false
-                    if isNew || wasSelected != isSelected {
-                        mark.contents = GifPagerContentComponent.selectionMarkImage(isSelected: isSelected, accentColor: theme.list.itemCheckColors.fillColor, checkColor: theme.list.itemCheckColors.foregroundColor)?.cgImage
-                        mark.setValue(isSelected, forKey: "isSelected")
+                    let markImage = isSelected ? markImages.selected : markImages.unselected
+                    if (mark.contents as AnyObject?) !== markImage {
+                        mark.contents = markImage
                         if animated && !isNew && isSelected {
                             mark.animateSpring(from: 0.6 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4)
                         }

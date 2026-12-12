@@ -17,13 +17,14 @@ func chatTextWithGifsAlbumMessages(context: AccountContext, messages: [EnqueueMe
     var files: [TelegramMediaFile] = []
     for gif in gifs.prefix(10) {
         let source = gif.file.media
-        guard let path = context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(source.resource.id)), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+        guard let path = context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(source.resource.id)), let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value else {
             continue
         }
         // A file of its own, with no cloud thumbnails: those carry the GIF's file reference, which may have expired by
-        // now, and the upload would wait on them.
-        let resource = LocalFileMediaResource(fileId: Int64.random(in: Int64.min ... Int64.max), size: Int64(data.count))
-        context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
+        // now, and the upload would wait on them. The cached file is copied in the media box, not read: on APFS the copy
+        // is a clone, so sending does not load the GIFs into memory on the main thread.
+        let resource = LocalFileMediaResource(fileId: Int64.random(in: Int64.min ... Int64.max), size: size)
+        context.engine.resources.copyResourceData(from: EngineMediaResource.Id(source.resource.id), to: EngineMediaResource.Id(resource.id), synchronous: true)
         
         var fileAttributes: [TelegramMediaFileAttribute] = []
         var hasVideo = false
@@ -44,7 +45,7 @@ func chatTextWithGifsAlbumMessages(context: AccountContext, messages: [EnqueueMe
         if !hasVideo {
             fileAttributes.append(.Video(duration: 0.0, size: source.dimensions ?? PixelDimensions(width: 320, height: 320), flags: [.isSilent], preloadSize: nil, coverTime: nil, videoCodec: nil))
         }
-        files.append(TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: Int64.min ... Int64.max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: source.immediateThumbnailData, mimeType: "video/mp4", size: Int64(data.count), attributes: fileAttributes, alternativeRepresentations: []))
+        files.append(TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: Int64.random(in: Int64.min ... Int64.max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: source.immediateThumbnailData, mimeType: "video/mp4", size: size, attributes: fileAttributes, alternativeRepresentations: []))
     }
     if files.isEmpty {
         return nil
