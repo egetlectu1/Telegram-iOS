@@ -788,7 +788,13 @@ public final class PendingMessageManager {
                 }) {
                     if case let .collectingInfo(message) = messageContext.state {
                         let passFetchProgress = shouldPassFetchProgressForMessage(message)
-                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        let contentToUpload: MessageContentToUpload
+                        if PaidInstantVideoMessageAttribute.isServerStubEnabled, message.attributes.contains(where: { $0 is PaidInstantVideoMessageAttribute }) {
+                            // Server stub: the paid round stays on this device (see sendMessageContent), so its video is not uploaded.
+                            contentToUpload = .immediate(.content(PendingMessageUploadedContentAndReuploadInfo(content: .text(message.text), reuploadInfo: nil, cacheReferenceKey: nil)), .text)
+                        } else {
+                            contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        }
                         messageContext.contentType = contentToUpload.type
                         switch contentToUpload {
                         case let .immediate(result, type):
