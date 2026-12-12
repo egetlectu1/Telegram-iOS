@@ -14,7 +14,7 @@ No new API: uses the existing `ProfileGiftsContext.updateStarGiftAddedToProfile`
 - `PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift` — passes the action for each gift.
 - `PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift` — the hide/show + toast code moved from the context menu into `toggleGiftVisibility(gift:)`, shared by the menu and the eye.
 
-Size: 3 files, +228 / −44. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature in one commit; `gift-eye.patch` in the release `gift-eye-1.0` is the same change as a patch.
+Size: 3 files, +232 / −44. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature; `gift-eye.patch` in the release `gift-eye-1.0` is the same change as a patch.
 
 ## Demo
 `demo.mp4` (12 s): own profile → Gifts; double tap on the eye of the second gift → the eye is crossed out and the toast says the gift was removed from the profile (the gift itself looks the same); double tap again → shown. White rings show the touches (a local recording aid, not part of the patch).
