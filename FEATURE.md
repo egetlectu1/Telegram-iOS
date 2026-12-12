@@ -27,7 +27,7 @@ Until then, two switches in the Debug menu (tap the Settings tab ten times quick
 - `ChatMessageInteractiveInstantVideoNode` (+ BUILD) — locked round: blur, dust, Unlock button, confirmation, toast, playback after paying.
 - `Localizable.strings` — 3 new strings (`Chat.PaidInstantVideo.*`).
 
-Size: 13 files, +354 / −7. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature in one commit; `paid-rounds.patch` in the release `paid-rounds-1.0` is the same change as a patch. (Applied together with `forward-comment.patch`, both add a stub at the same spot in `PendingMessageManager.swift` and a line in `AccountManager.swift` — keep both.)
+Size: 13 files, +361 / −8. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature; `paid-rounds.patch` in the release `paid-rounds-1.0` is the same change as a patch. (Applied together with `forward-comment.patch`, both add a stub at the same spot in `PendingMessageManager.swift` and a line in `AccountManager.swift` — keep both.)
 
 ## Demo
 `demo.mp4` (17 s), viewer side in channel Indie Nights: the paid round under dust with **Unlock for ⭐ 50** → tap → **Unlock Video Message** → **Unlock for ⭐ 50** → toast → the round plays. Filmed with the server stub and the viewer preview on. White rings show the touches (a local recording aid, not part of the patch).
