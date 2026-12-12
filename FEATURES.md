@@ -1,6 +1,6 @@
 # Seven features for Telegram for iOS
 
-This branch is Telegram-iOS master 4334a025 (app 13.5) with all seven features together. Each feature also has its own branch `release/<name>` with one commit and a `FEATURE.md` (what it does, how to try it, server side, files, limitations), and a release `<name>-1.0` with `demo.mp4` and `<name>.patch`.
+This branch is Telegram-iOS master 4334a025 (app 13.5) with all seven features together. Each feature also has its own branch `release/<name>` with the feature's commits and a `FEATURE.md` (what it does, how to try it, server side, files, limitations), and a release `<name>-1.0` with `demo.mp4` and `<name>.patch`.
 
 | Feature | Branch | Server |
 |---|---|---|
