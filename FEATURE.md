@@ -27,7 +27,7 @@ So in the demo, recipients get nothing; the channel shown is the sender's own vi
 - `TelegramUI/Components/ShareScreen/Sources/ShareScreenSendCoordinator.swift` — the share sheet puts the comment on the forward instead of sending it first.
 - `ChatMessageBubbleItemNode.swift`, `ChatMessageTextBubbleContentNode.swift` — the bubble shows the comment below the forwarded text (or alone, if the forwarded message has none).
 
-Size: 10 files, +122 / −2. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature in one commit; `forward-comment.patch` in the release `forward-comment-1.0` is the same change as a patch.
+Size: 10 files, +122 / −2. Base: Telegram-iOS master 4334a025 (app 13.5). This branch is Telegram-iOS master 4334a025 plus this feature; `forward-comment.patch` in the release `forward-comment-1.0` is the same change as a patch.
 
 ## Demo
 `demo.mp4` (24 s): channel Indie Nights → share "See you at the front row" → Trail Diaries → comment "Who's coming with me? Meet at the bar at 7" → Send → Trail Diaries shows one bubble: forwarded post + comment. Both channels belong to the demo account. White rings show the touches (a local recording aid, not part of the patch).
